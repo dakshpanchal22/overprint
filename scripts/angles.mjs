@@ -1,0 +1,26 @@
+import puppeteer from 'puppeteer-core';
+import { mkdirSync } from 'node:fs';
+const BASE = process.argv[2] || 'http://localhost:4173/';
+const OUT = process.argv[3] || '/downloads/c';
+const W = Number(process.argv[4] || 900);
+const H = Number(process.argv[5] || 820);
+mkdirSync(OUT, { recursive: true });
+const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new',
+  args: ['--no-sandbox','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader','--disable-dev-shm-usage','--hide-scrollbars'], protocolTimeout: 15000 });
+const p = await b.newPage();
+await p.setViewport({ width: W, height: H, deviceScaleFactor: 1, isMobile: W < 500, hasTouch: W < 500 });
+const errs = [];
+p.on('pageerror', e => errs.push(e.message));
+await p.goto(BASE + '#/product/misregister', { waitUntil: 'domcontentloaded' });
+await new Promise(r => setTimeout(r, 3000));
+const rect = await p.$eval('#p-canvas', el => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+const cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
+const out = [];
+const snap = async (name) => { await p.screenshot({ path: `${OUT}/${W}-${name}.jpg`, type: 'jpeg', quality: 78 }); out.push([name, await p.$eval('#p-deg', el => el.textContent)]); };
+const drag = async (dx) => { await p.mouse.move(cx, cy); await p.mouse.down(); for (let i = 1; i <= 6; i++) { await p.mouse.move(cx + (dx * i) / 6, cy); await new Promise(r => setTimeout(r, 5)); } await p.mouse.up(); await new Promise(r => setTimeout(r, 600)); };
+await snap('front');
+await drag(-110); await snap('three-quarter');
+await drag(-110); await snap('side');
+await drag(-110); await snap('back');
+console.log(JSON.stringify({ out, errs: errs.slice(0, 3) }));
+await b.close();
